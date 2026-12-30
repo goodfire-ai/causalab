@@ -35,6 +35,7 @@ __all__ = ["main"]
 
 
 def main(inputs: Mapping[str, Any], outputs: Mapping[str, Path]) -> None:
+    import numpy as np
     import pandas as pd
     from scipy import stats as scipy_stats
 
@@ -57,21 +58,26 @@ def main(inputs: Mapping[str, Any], outputs: Mapping[str, Path]) -> None:
             )
         except EstimandError as err:
             raise StepError(f"paired_ttest: {err}") from err
+        eligible = (
+            table[table["eligible"].ne(False)] if "eligible" in table.columns else table
+        )
+        values = pd.to_numeric(eligible[value_column], errors="coerce")
         sides[slot] = (
-            table.groupby(pair_column, sort=True)[value_column].mean().rename(slot)
+            values.groupby(eligible[pair_column], sort=True).mean().rename(slot)
         )
     try:
         comparison = compare(records["a"], records["b"])
     except EstimandError as err:
         raise StepError(f"paired_ttest: {err}") from err
     joined = pd.concat([sides["a"], sides["b"]], axis=1, join="inner").sort_index()
-    n = int(len(joined))
+    difference = joined["a"] - joined["b"]
+    difference = difference[np.isfinite(difference)]
+    n = len(difference)
     if n < 2:
         raise StepError(
-            f"paired_ttest: {n} pair(s) shared between the two tables — a "
+            f"paired_ttest: {n} valid pair(s) shared between the two tables — a "
             "paired t-test needs at least 2"
         )
-    difference = joined["a"] - joined["b"]
     mean = float(difference.mean())
     spread = float(difference.std(ddof=1))
     df = n - 1

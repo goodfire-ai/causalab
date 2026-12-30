@@ -88,3 +88,42 @@ def test_too_few_shared_pairs_is_refused(tmp_path):
     with pytest.raises(StepError) as err:
         _ttest(tmp_path, b=[{"example_id": "0", "value": 0.5}], tag="lonely")
     assert "at least 2" in str(err.value)
+
+
+def test_ineligible_and_null_rows_do_not_inflate_n_or_df(tmp_path):
+    """Ineligible and null rows must not count toward n_pairs or df."""
+    a = [
+        {"example_id": "0", "value": 1.0, "eligible": True},
+        {"example_id": "1", "value": 2.0, "eligible": True},
+        {"example_id": "2", "value": None, "eligible": False},
+        {"example_id": "3", "value": 100.0, "eligible": False},
+    ]
+    b = [
+        {"example_id": "0", "value": 0.5, "eligible": True},
+        {"example_id": "1", "value": 1.0, "eligible": True},
+        {"example_id": "2", "value": None, "eligible": False},
+        {"example_id": "3", "value": 0.0, "eligible": True},
+    ]
+    row = _ttest(tmp_path, a=a, b=b, tag="elig")
+    # Valid differences are [0.5, 1.0] -> mean=0.75, sd=sqrt(0.125), t=3.0, df=1
+    assert row["n_pairs"] == 2
+    assert row["df"] == 1
+    assert row["mean_difference"] == pytest.approx(0.75)
+    assert row["t_statistic"] == pytest.approx(3.0, abs=1e-6)
+    assert row["p_value"] == pytest.approx(0.20483276, abs=1e-5)
+
+
+def test_too_few_valid_pairs_with_null_rows_is_refused(tmp_path):
+    a = [
+        {"example_id": "0", "value": 1.0},
+        {"example_id": "1", "value": None},
+        {"example_id": "2", "value": None},
+    ]
+    b = [
+        {"example_id": "0", "value": 0.5},
+        {"example_id": "1", "value": None},
+        {"example_id": "2", "value": 1.0},
+    ]
+    with pytest.raises(StepError) as err:
+        _ttest(tmp_path, a=a, b=b, tag="too_few_null")
+    assert "at least 2" in str(err.value)
